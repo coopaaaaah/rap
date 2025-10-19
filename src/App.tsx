@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { ImageGrid } from './components/ImageGrid';
 import { ImageModal } from './components/ImageModal';
-import { fetchRandomAnimeImages } from './services/animeApi';
+import { useAnimeImages } from './hooks/useAnimeImages';
 import { AnimeImage } from './types';
 import { GlobalStyles } from './styles/GlobalStyles';
 
@@ -84,24 +84,29 @@ const ImageCount = styled.span`
 function App() {
   const [images, setImages] = useState<AnimeImage[]>([]);
   const [selectedImage, setSelectedImage] = useState<AnimeImage | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [currentBatchId, setCurrentBatchId] = useState<number | null>(null);
+  const [batchCounter, setBatchCounter] = useState(0);
 
-  const loadImages = async () => {
-    setLoading(true);
-    try {
-      const newImages = await fetchRandomAnimeImages();
+  // Fetch images using react-query
+  const { data: fetchedImages, isLoading } = useAnimeImages(currentBatchId);
 
-      // Filter out duplicates based on URL
+  // When new images are fetched, add them to the state
+  useEffect(() => {
+    if (fetchedImages && fetchedImages.length > 0) {
       setImages((prev) => {
         const existingUrls = new Set(prev.map(img => img.url));
-        const uniqueNewImages = newImages.filter(img => !existingUrls.has(img.url));
+        const uniqueNewImages = fetchedImages.filter(img => !existingUrls.has(img.url));
         return [...prev, ...uniqueNewImages];
       });
-    } catch (error) {
-      console.error('Failed to load images:', error);
-    } finally {
-      setLoading(false);
+      // Reset currentBatchId to prevent refetching
+      setCurrentBatchId(null);
     }
+  }, [fetchedImages]);
+
+  const loadImages = () => {
+    // Trigger a new batch fetch by incrementing the batch counter
+    setBatchCounter(prev => prev + 1);
+    setCurrentBatchId(batchCounter + 1);
   };
 
   const handleImageClick = (image: AnimeImage) => {
@@ -126,8 +131,8 @@ function App() {
         </Header>
 
         <Controls>
-          <Button onClick={loadImages} disabled={loading}>
-            {loading ? 'Loading...' : 'Load More'}
+          <Button onClick={loadImages} disabled={isLoading}>
+            {isLoading ? 'Loading...' : 'Load More'}
           </Button>
           {images.length > 0 && (
             <Button $variant="secondary" onClick={handleClearImages}>
@@ -142,7 +147,7 @@ function App() {
         <ImageGrid
           images={images}
           onImageClick={handleImageClick}
-          loading={loading}
+          loading={isLoading}
         />
 
         <ImageModal image={selectedImage} onClose={handleCloseModal} />
